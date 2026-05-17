@@ -1,0 +1,71 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environment
+.venv/
+venv/
+env/
+ENV/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# IDE / editor
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Python packaging / build
+build/
+dist/
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+
+# Test / coverage / tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Logs
+*.log
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Model / ML caches
+.huggingface/
+.cache/
+models/
+checkpoints/
+
+# Runtime uploaded/generated files
+uploads/
+generated/
+artifacts/
+
+# FastAPI / local runtime leftovers
+*.sqlite3
+
+# If you save local crops or debug images
+debug/
+debug_images/
+crops/
+
+# Node leftovers if ever added accidentally
+node_modules/
