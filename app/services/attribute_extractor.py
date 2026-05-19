@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import tempfile
 
@@ -14,6 +15,8 @@ from app.services.qwen_model import (
     QwenModelLoadError,
     get_qwen_model_and_processor,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class AttributeExtractionError(Exception):
@@ -141,20 +144,16 @@ def apply_attribute_conflict_rules(attributes_by_name: dict) -> None:
         for name in names:
             attributes_by_name.pop(name, None)
 
-    # sunglasses => remove generic glasses to avoid duplicate meaning
     if is_true("sunglasses"):
         attributes_by_name.pop("glasses", None)
 
-    # beard and stubble should not both survive as positive
     if is_true("beard"):
         attributes_by_name.pop("stubble", None)
 
-    # mutually exclusive hair length/style pairs
     keep_higher_confidence(attributes_by_name, "long_hair", "short_hair")
     keep_higher_confidence(attributes_by_name, "curly_hair", "straight_hair")
     keep_higher_confidence(attributes_by_name, "hat", "hood")
 
-    # bald conflicts with most hair-related attributes
     if is_true("bald"):
         remove_names([
             "long_hair",
@@ -165,7 +164,6 @@ def apply_attribute_conflict_rules(attributes_by_name: dict) -> None:
             "hair_tied_back",
         ])
 
-    # hat or hood can hide hair / head details
     if is_true("hat") or is_true("hood"):
         remove_names([
             "long_hair",
@@ -177,7 +175,6 @@ def apply_attribute_conflict_rules(attributes_by_name: dict) -> None:
             "bald",
         ])
 
-    # mask hides lower-face cues
     if is_true("mask"):
         remove_names([
             "smile",
@@ -222,7 +219,6 @@ def normalize_attributes(raw: dict) -> list[dict]:
 
         confidence = max(0.0, min(1.0, confidence))
 
-        # відсіюємо все, що не дотягує до порогу
         if confidence < ATTRIBUTE_CONFIDENCE_THRESHOLD:
             continue
 
@@ -247,9 +243,12 @@ def normalize_attributes(raw: dict) -> list[dict]:
 
 
 def run_single_qwen_attempt(crop_bytes: bytes, attempt: int) -> list[dict]:
+    logger.info("Starting attribute extraction attempt %s", attempt)
+
     try:
         model, processor = get_qwen_model_and_processor()
     except QwenModelLoadError as exc:
+        logger.exception("Failed to load Qwen model/processor")
         raise AttributeExtractionError(str(exc)) from exc
 
     temp_path = None
@@ -309,11 +308,21 @@ def run_single_qwen_attempt(crop_bytes: bytes, attempt: int) -> list[dict]:
         )[0]
 
         parsed = extract_first_json_object(output_text)
-        return normalize_attributes(parsed)
+        normalized = normalize_attributes(parsed)
+
+        logger.info(
+            "Attribute extraction attempt %s succeeded: kept_attributes=%s",
+            attempt,
+            len(normalized),
+        )
+
+        return normalized
 
     except AttributeParseError:
+        logger.warning("Attribute extraction attempt %s returned unparsable output", attempt)
         raise
     except Exception as exc:
+        logger.exception("Unexpected attribute extraction failure on attempt %s", attempt)
         raise AttributeExtractionError("Failed to extract attributes from face crop") from exc
 
     finally:
@@ -338,6 +347,10 @@ def extract_attributes_from_face_crop(crop_bytes: bytes) -> list[dict]:
         except AttributeExtractionError:
             raise
 
+    logger.warning(
+        "Attribute extraction failed after %s parse retries",
+        QWEN_MAX_PARSE_RETRIES,
+    )
     raise AttributeExtractionError(
         f"Failed to get a parseable attribute response after {QWEN_MAX_PARSE_RETRIES} attempts"
     ) from last_parse_error

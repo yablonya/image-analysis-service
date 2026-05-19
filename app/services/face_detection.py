@@ -1,3 +1,4 @@
+import logging
 from functools import lru_cache
 from io import BytesIO
 
@@ -11,6 +12,8 @@ from app.core.config import (
     INSIGHTFACE_MODEL_NAME,
     INSIGHTFACE_PROVIDERS,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class FaceDetectionError(Exception):
@@ -31,14 +34,17 @@ def image_bytes_to_bgr_array(file_bytes: bytes) -> np.ndarray:
 @lru_cache(maxsize=1)
 def get_face_analyzer() -> FaceAnalysis:
     try:
+        logger.info("Initializing InsightFace detector: model=%s", INSIGHTFACE_MODEL_NAME)
         analyzer = FaceAnalysis(
             name=INSIGHTFACE_MODEL_NAME,
             allowed_modules=["detection"],
             providers=INSIGHTFACE_PROVIDERS,
         )
         analyzer.prepare(ctx_id=0, det_size=INSIGHTFACE_DET_SIZE)
+        logger.info("InsightFace detector initialized successfully")
         return analyzer
     except Exception as exc:
+        logger.exception("Failed to initialize InsightFace detector")
         raise FaceDetectionError("Failed to initialize face detector") from exc
 
 
@@ -49,11 +55,14 @@ def detect_faces(file_bytes: bytes) -> dict:
     try:
         faces = analyzer.get(image_bgr)
     except Exception as exc:
+        logger.exception("Face detection failed during inference")
         raise FaceDetectionError("Face detection failed during inference") from exc
 
     face_count = len(faces)
+    logger.info("Face detection completed: face_count=%s", face_count)
 
     if face_count == 0:
+        logger.info("No face detected, attribute extraction will be skipped")
         return {
             "face_detected": False,
             "multiple_faces": False,
@@ -66,6 +75,7 @@ def detect_faces(file_bytes: bytes) -> dict:
         }
 
     if face_count > 1:
+        logger.info("Multiple faces detected, attribute extraction will be skipped")
         return {
             "face_detected": False,
             "multiple_faces": True,
@@ -79,6 +89,11 @@ def detect_faces(file_bytes: bytes) -> dict:
 
     primary_face = faces[0]
     x1, y1, x2, y2 = primary_face.bbox.tolist()
+
+    logger.info(
+        "Single face detected successfully: bbox=(%.2f, %.2f, %.2f, %.2f)",
+        x1, y1, x2, y2,
+    )
 
     return {
         "face_detected": True,
